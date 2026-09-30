@@ -574,13 +574,13 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 			free(sprite);
 			return ROSPRITE_BADDATA;
 		}
-		sprite->palette = malloc(sizeof(uint32_t) * sprite->palettesize);
+		paletteEntries = sprite->palettesize / 8;
+		sprite->palette = malloc(sizeof(uint32_t) * paletteEntries);
 		if (sprite->palette == NULL) {
 			free(header);
 			free(sprite);
 			return ROSPRITE_NOMEM;
 		}
-		paletteEntries = sprite->palettesize / 8;
 
 		/* Each palette entry is two words big
 		 * The second word is a duplicate of the first
