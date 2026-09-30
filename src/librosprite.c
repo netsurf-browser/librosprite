@@ -242,6 +242,9 @@ rosprite_error rosprite_load(reader reader, void* ctx, struct rosprite_area** re
 	uint32_t i;
 	
 	struct rosprite_area* sprite_area = malloc(sizeof(struct rosprite_area));
+	if (sprite_area == NULL) {
+		return ROSPRITE_NOMEM;
+	}
 
 	ERRCHK(rosprite_read_word(reader, ctx, &(sprite_area->sprite_count)));
 
@@ -252,6 +255,10 @@ rosprite_error rosprite_load(reader reader, void* ctx, struct rosprite_area** re
 	sprite_area->extension_words = NULL;
 	if (sprite_area->extension_size > 0) {
 		sprite_area->extension_words = malloc(sprite_area->extension_size);
+		if (sprite_area->extension_words == NULL) {
+			free(sprite_area);
+			return ROSPRITE_NOMEM;
+		}
 		bytes_read = reader(sprite_area->extension_words, (size_t) (sprite_area->extension_size), ctx);
 		if (bytes_read < (signed long) sprite_area->extension_size) {
 			return ROSPRITE_EOF;
@@ -259,6 +266,9 @@ rosprite_error rosprite_load(reader reader, void* ctx, struct rosprite_area** re
 	}
 
 	sprite_area->sprites = malloc(sizeof(struct rosprite*) * sprite_area->sprite_count); /* allocate array of pointers */
+	if (sprite_area->sprites == NULL) {
+		return ROSPRITE_NOMEM;
+	}
 	for (i = 0; i < sprite_area->sprite_count; i++) {
 		struct rosprite* sprite;
 		ERRCHK(rosprite_load_sprite(reader, ctx, &sprite));
@@ -293,8 +303,15 @@ rosprite_error rosprite_load_palette(reader reader, void* ctx, struct rosprite_p
 		
 	/* TODO: currently assume palette has linear entries (2nd byte in is 00, 01, 02 etc) */
 	struct rosprite_palette* palette = malloc(sizeof(struct rosprite_palette));
+	if (palette == NULL) {
+		return ROSPRITE_NOMEM;
+	}
 
 	palette->palette = malloc(sizeof(uint32_t) * 256); /* allocate 256 whether we need them all or not */
+	if (palette->palette == NULL) {
+		free(palette);
+		return ROSPRITE_NOMEM;
+	}
 
 	c = 0;
 
@@ -402,7 +419,14 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 	uint8_t* mask = NULL;
 		
 	struct rosprite* sprite = malloc(sizeof(struct rosprite));
+	if (sprite == NULL) {
+		return ROSPRITE_NOMEM;
+	}
 	struct rosprite_header* header = malloc(sizeof(struct rosprite_header));
+	if (header == NULL) {
+		free(sprite);
+		return ROSPRITE_NOMEM;
+	}
 
 	ERRCHK(rosprite_read_word(reader, ctx, &nextSpriteOffset));
 
@@ -448,6 +472,11 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 		uint32_t j, word1, word2, entry;
 		assert(sprite->palettesize % 8 == 0);
 		sprite->palette = malloc(sizeof(uint32_t) * sprite->palettesize);
+		if (sprite->palette == NULL) {
+			free(header);
+			free(sprite);
+			return ROSPRITE_NOMEM;
+		}
 		paletteEntries = sprite->palettesize / 8;
 
 		/* Each palette entry is two words big
@@ -467,10 +496,25 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 	}
 
 	image = malloc(header->image_size);
+	if (image == NULL) {
+		if (sprite->has_palette)
+			free(sprite->palette);
+		free(header);
+		free(sprite);
+		return ROSPRITE_NOMEM;
+	}
 	reader(image, header->image_size, ctx);
 
 	if (sprite->has_mask) {
 		mask = malloc(header->mask_size);
+		if (mask == NULL) {
+			free(image);
+			if (sprite->has_palette)
+				free(sprite->palette);
+			free(header);
+			free(sprite);
+			return ROSPRITE_NOMEM;
+		}
 		reader(mask, header->mask_size, ctx);
 	}
 
@@ -571,6 +615,9 @@ static rosprite_error rosprite_load_high_color(uint8_t* image_in, uint8_t* mask,
 	}
 
 	sprite->image = malloc(sprite->width * sprite->height * 4); /* all image data is 32bpp going out */
+	if (sprite->image == NULL) {
+		return ROSPRITE_NOMEM;
+	}
 
 	/* Spec says that there must be no left-hand wastage */
 	assert(header->first_used_bit == 0);
@@ -641,6 +688,9 @@ static rosprite_error rosprite_load_low_color(uint8_t* image_in, uint8_t* mask, 
 	}
 
 	sprite->image = malloc(sprite->width * sprite->height * 4); /* all image data is 32bpp going out */
+	if (sprite->image == NULL) {
+		return ROSPRITE_NOMEM;
+	}
 
 	{
 	const uint32_t bpp = sprite->mode.colorbpp;
