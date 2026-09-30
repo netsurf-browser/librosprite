@@ -555,6 +555,28 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 	sprite->palettesize     = imageOffset - 44;
 	sprite->has_palette     = (sprite->palettesize > 0);
 
+	/* Sanity check palette size */
+	if (sprite->has_palette && sprite->mode.colorbpp < 8) {
+		/* 1/2/4 bpp: must have 2^bpp entries */
+		if (sprite->palettesize / 8 != (1u << sprite->mode.colorbpp)) {
+			free(header);
+			free(sprite);
+			return ROSPRITE_BADDATA;
+		}
+	} else if (sprite->has_palette && sprite->mode.colorbpp == 8) {
+		/* 8 bpp: allow any multiple of 16 entries up to 256 */
+		if (sprite->palettesize / 8 >= 256 || (sprite->palettesize / 8) % 16 != 0) {
+			free(header);
+			free(sprite);
+			return ROSPRITE_BADDATA;
+		}
+	} else if (sprite->has_palette) {
+		/* Palette not supported for other pixel depths */
+		free(header);
+		free(sprite);
+		return ROSPRITE_BADDATA;
+	}
+
 	/* sprite has no mask if imageOffset == maskOffset */
 	if (imageOffset == maskOffset) {
 		sprite->has_mask   = false;
