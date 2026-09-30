@@ -515,11 +515,6 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 		free(sprite);
 		return err;
 	}
-	if (imageOffset < 44) { /* should never be smaller than the size of the header) */
-		free(header);
-		free(sprite);
-		return ROSPRITE_BADDATA;
-	}
 
 	err = rosprite_read_word(reader, ctx, &maskOffset);
 	if (err != ROSPRITE_OK) {
@@ -542,6 +537,13 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 		return err;
 	}
 
+	/* offsets should never be outside the data area */
+	if (imageOffset < 44 || imageOffset > nextSpriteOffset || maskOffset < 44 || maskOffset > nextSpriteOffset ) {
+		free(header);
+		free(sprite);
+		return ROSPRITE_BADDATA;
+	}
+
 	/* TODO left-hand wastage */
 	
 	if ((header->last_used_bit + 1) % sprite->mode.colorbpp != 0) {
@@ -552,7 +554,11 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 	/*assert(header->width_words % sprite->mode->colorbpp == 0);*/
 	sprite->width = (header->width_words * 32 - header->first_used_bit - (31 - header->last_used_bit)) / sprite->mode.colorbpp;
 
-	sprite->palettesize     = imageOffset - 44;
+	if (imageOffset <= maskOffset) {
+		sprite->palettesize     = imageOffset - 44;
+	} else {
+		sprite->palettesize     = maskOffset - 44;
+	}
 	sprite->has_palette     = (sprite->palettesize > 0);
 
 	/* Sanity check palette size */
@@ -580,14 +586,26 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 	/* sprite has no mask if imageOffset == maskOffset */
 	if (imageOffset == maskOffset) {
 		sprite->has_mask   = false;
-		header->image_size = nextSpriteOffset - 44 - sprite->palettesize;
+		header->image_size = nextSpriteOffset - imageOffset;
 		header->mask_size  = 0;
 	} else {
 		sprite->has_mask   = true;
-		header->image_size = maskOffset - imageOffset;
-		header->mask_size  = nextSpriteOffset - 44 - sprite->palettesize - header->image_size;
+		if (maskOffset > imageOffset) {
+			header->image_size = maskOffset - imageOffset;
+			header->mask_size = nextSpriteOffset - maskOffset;
+		} else {
+			header->image_size = nextSpriteOffset - imageOffset;
+			header->mask_size = imageOffset - maskOffset;
+		}
 	}
-	
+
+	/* sanity check data length */
+	if (44 + sprite->palettesize + header->image_size + header->mask_size != nextSpriteOffset) {
+		free(header);
+		free(sprite);
+		return ROSPRITE_BADDATA;
+	}
+
 	sprite->palette = NULL;
 	if (sprite->has_palette) {
 		uint32_t j, word1, word2, entry;
@@ -647,14 +665,6 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 		free(sprite);
 		return ROSPRITE_NOMEM;
 	}
-	bytesRead = reader(image, header->image_size, ctx);
-	if ((uint32_t) bytesRead != header->image_size) {
-		free(image);
-		free(sprite->palette);
-		free(header);
-		free(sprite);
-		return ROSPRITE_EOF;
-	}
 
 	if (sprite->has_mask) {
 		mask = malloc(header->mask_size);
@@ -665,8 +675,38 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 			free(sprite);
 			return ROSPRITE_NOMEM;
 		}
+	}
+
+	if (imageOffset <= maskOffset) {
+		/* Image first */
+		bytesRead = reader(image, header->image_size, ctx);
+		if ((uint32_t) bytesRead != header->image_size) {
+			free(mask);
+			free(image);
+			free(sprite->palette);
+			free(header);
+			free(sprite);
+			return ROSPRITE_EOF;
+		}
+	}
+
+	if (sprite->has_mask) {
+		/* Mask */
 		bytesRead = reader(mask, header->mask_size, ctx);
 		if ((uint32_t) bytesRead != header->mask_size) {
+			free(mask);
+			free(image);
+			free(sprite->palette);
+			free(header);
+			free(sprite);
+			return ROSPRITE_EOF;
+		}
+	}
+
+	if (imageOffset > maskOffset) {
+		/* Image last */
+		bytesRead = reader(image, header->image_size, ctx);
+		if ((uint32_t) bytesRead != header->image_size) {
 			free(mask);
 			free(image);
 			free(sprite->palette);
