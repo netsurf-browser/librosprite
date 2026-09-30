@@ -438,6 +438,7 @@ int rosprite_mem_reader(uint8_t* buf, size_t count, void* ctx)
  */
 rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** result)
 {
+	int bytesRead;
 	uint32_t nextSpriteOffset;
 	uint32_t imageOffset;
 	uint32_t maskOffset, spriteModeWord;
@@ -463,7 +464,12 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 		return err;
 	}
 
-	reader(sprite->name, 12, ctx);
+	bytesRead = reader(sprite->name, 12, ctx);
+	if (bytesRead != 12) {
+		free(header);
+		free(sprite);
+		return ROSPRITE_EOF;
+	}
 	sprite->name[12] = '\0';
 
 	err = rosprite_read_word(reader, ctx, &header->width_words); /* file has width - 1 and height - 1 */
@@ -594,7 +600,14 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 		free(sprite);
 		return ROSPRITE_NOMEM;
 	}
-	reader(image, header->image_size, ctx);
+	bytesRead = reader(image, header->image_size, ctx);
+	if ((uint32_t) bytesRead != header->image_size) {
+		free(image);
+		free(sprite->palette);
+		free(header);
+		free(sprite);
+		return ROSPRITE_EOF;
+	}
 
 	if (sprite->has_mask) {
 		mask = malloc(header->mask_size);
@@ -605,7 +618,15 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 			free(sprite);
 			return ROSPRITE_NOMEM;
 		}
-		reader(mask, header->mask_size, ctx);
+		bytesRead = reader(mask, header->mask_size, ctx);
+		if ((uint32_t) bytesRead != header->mask_size) {
+			free(mask);
+			free(image);
+			free(sprite->palette);
+			free(header);
+			free(sprite);
+			return ROSPRITE_EOF;
+		}
 	}
 
 	/* sanity check image_size */
