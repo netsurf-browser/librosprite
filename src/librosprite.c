@@ -32,11 +32,6 @@
  */
 #define BSWAP(word) (((word & (0x000000ff)) << 24) | ((word & 0x0000ff00) << 8) | ((word & 0x00ff0000) >> 8) | ((word & 0xff000000) >> 24))
 
-#define ERRCHK(x) do { \
-	rosprite_error err = x; \
-	if (err != ROSPRITE_OK) return err; \
-} while(0)
-
 struct rosprite_header {
 	uint32_t width_words; /* width in words */
 	/* height defined in sprite struct */
@@ -240,16 +235,31 @@ rosprite_error rosprite_load(reader reader, void* ctx, struct rosprite_area** re
 	uint32_t firstSpriteOffset, firstFreeWordOffset;
 	int bytes_read;
 	uint32_t i;
+	rosprite_error err;
 	
 	struct rosprite_area* sprite_area = malloc(sizeof(struct rosprite_area));
 	if (sprite_area == NULL) {
 		return ROSPRITE_NOMEM;
 	}
 
-	ERRCHK(rosprite_read_word(reader, ctx, &(sprite_area->sprite_count)));
+	err = rosprite_read_word(reader, ctx, &(sprite_area->sprite_count));
+	if (err != ROSPRITE_OK) {
+		free(sprite_area);
+		return err;
+	}
 
-	ERRCHK(rosprite_read_word(reader, ctx, &firstSpriteOffset));
-	ERRCHK(rosprite_read_word(reader, ctx, &firstFreeWordOffset)); /* TODO: use this for some sanity checking? */
+	err = rosprite_read_word(reader, ctx, &firstSpriteOffset);
+	if (err != ROSPRITE_OK) {
+		free(sprite_area);
+		return err;
+	}
+
+	err = rosprite_read_word(reader, ctx, &firstFreeWordOffset); /* TODO: use this for some sanity checking? */
+	if (err != ROSPRITE_OK) {
+		free(sprite_area);
+		return err;
+	}
+
 	sprite_area->extension_size = 16 - firstSpriteOffset;
 
 	sprite_area->extension_words = NULL;
@@ -261,17 +271,34 @@ rosprite_error rosprite_load(reader reader, void* ctx, struct rosprite_area** re
 		}
 		bytes_read = reader(sprite_area->extension_words, (size_t) (sprite_area->extension_size), ctx);
 		if (bytes_read < (signed long) sprite_area->extension_size) {
+			free(sprite_area->extension_words);
+			free(sprite_area);
 			return ROSPRITE_EOF;
 		}
 	}
 
 	sprite_area->sprites = malloc(sizeof(struct rosprite*) * sprite_area->sprite_count); /* allocate array of pointers */
 	if (sprite_area->sprites == NULL) {
+		free(sprite_area->extension_words);
+		free(sprite_area);
 		return ROSPRITE_NOMEM;
 	}
 	for (i = 0; i < sprite_area->sprite_count; i++) {
 		struct rosprite* sprite;
-		ERRCHK(rosprite_load_sprite(reader, ctx, &sprite));
+		err = rosprite_load_sprite(reader, ctx, &sprite);
+		if (err != ROSPRITE_OK) {
+			while (i >= 1) {
+				if (sprite_area->sprites[i-1]->has_palette)
+					free(sprite_area->sprites[i-1]->palette);
+				free(sprite_area->sprites[i-1]->image);
+				free(sprite_area->sprites[i-1]);
+				i--;
+			}
+			free(sprite_area->sprites);
+			free(sprite_area->extension_words);
+			free(sprite_area);
+			return err;
+		}
 		sprite_area->sprites[i] = sprite;
 	}
 
@@ -417,6 +444,7 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 	uint32_t paletteEntries;
 	uint8_t* image;
 	uint8_t* mask = NULL;
+	rosprite_error err;
 		
 	struct rosprite* sprite = malloc(sizeof(struct rosprite));
 	if (sprite == NULL) {
@@ -428,25 +456,74 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 		return ROSPRITE_NOMEM;
 	}
 
-	ERRCHK(rosprite_read_word(reader, ctx, &nextSpriteOffset));
+	err = rosprite_read_word(reader, ctx, &nextSpriteOffset);
+	if (err != ROSPRITE_OK) {
+		free(header);
+		free(sprite);
+		return err;
+	}
 
 	reader(sprite->name, 12, ctx);
 	sprite->name[12] = '\0';
 
-	ERRCHK(rosprite_read_word(reader, ctx, &header->width_words)); /* file has width - 1 and height - 1 */
+	err = rosprite_read_word(reader, ctx, &header->width_words); /* file has width - 1 and height - 1 */
+	if (err != ROSPRITE_OK) {
+		free(header);
+		free(sprite);
+		return err;
+	}
 	header->width_words += 1;
-	ERRCHK(rosprite_read_word(reader, ctx, &(sprite->height)));
-	sprite->height += 1;
-	ERRCHK(rosprite_read_word(reader, ctx, &(header->first_used_bit))); /* old format only (spriteType = 0) */
-	ERRCHK(rosprite_read_word(reader, ctx, &(header->last_used_bit)));
 
-	ERRCHK(rosprite_read_word(reader, ctx, &imageOffset));
+	err = rosprite_read_word(reader, ctx, &(sprite->height));
+	if (err != ROSPRITE_OK) {
+		free(header);
+		free(sprite);
+		return err;
+	}
+	sprite->height += 1;
+
+	err = rosprite_read_word(reader, ctx, &(header->first_used_bit)); /* old format only (spriteType = 0) */
+	if (err != ROSPRITE_OK) {
+		free(header);
+		free(sprite);
+		return err;
+	}
+
+	err = rosprite_read_word(reader, ctx, &(header->last_used_bit));
+	if (err != ROSPRITE_OK) {
+		free(header);
+		free(sprite);
+		return err;
+	}
+
+	err = rosprite_read_word(reader, ctx, &imageOffset);
+	if (err != ROSPRITE_OK) {
+		free(header);
+		free(sprite);
+		return err;
+	}
 	assert(imageOffset >= 44); /* should never be smaller than the size of the header) */
 
-	ERRCHK(rosprite_read_word(reader, ctx, &maskOffset));
-	ERRCHK(rosprite_read_word(reader, ctx, &spriteModeWord));
+	err = rosprite_read_word(reader, ctx, &maskOffset);
+	if (err != ROSPRITE_OK) {
+		free(header);
+		free(sprite);
+		return err;
+	}
 
-	ERRCHK(rosprite_get_mode(spriteModeWord, &(sprite->mode)));
+	err = rosprite_read_word(reader, ctx, &spriteModeWord);
+	if (err != ROSPRITE_OK) {
+		free(header);
+		free(sprite);
+		return err;
+	}
+
+	err = rosprite_get_mode(spriteModeWord, &(sprite->mode));
+	if (err != ROSPRITE_OK) {
+		free(header);
+		free(sprite);
+		return err;
+	}
 
 	/* TODO left-hand wastage */
 	
@@ -468,6 +545,7 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 		header->mask_size  = nextSpriteOffset - 44 - sprite->palettesize - header->image_size;
 	}
 	
+	sprite->palette = NULL;
 	if (sprite->has_palette) {
 		uint32_t j, word1, word2, entry;
 		assert(sprite->palettesize % 8 == 0);
@@ -485,8 +563,22 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 		 * PRM1-730
 		 */
 		for (j = 0; j < paletteEntries; j++) {
-			ERRCHK(rosprite_read_word(reader, ctx, &word1));
-			ERRCHK(rosprite_read_word(reader, ctx, &word2));
+			err = rosprite_read_word(reader, ctx, &word1);
+			if (err != ROSPRITE_OK) {
+				free(sprite->palette);
+				free(header);
+				free(sprite);
+				return err;
+			}
+
+			err = rosprite_read_word(reader, ctx, &word2);
+			if (err != ROSPRITE_OK) {
+				free(sprite->palette);
+				free(header);
+				free(sprite);
+				return err;
+			}
+
 			assert(word1 == word2); /* if they aren't equal, flashing colours are desired, which we don't support */
 			
 			/* swap rr and bb parts -- PRM1-731 */
@@ -497,8 +589,7 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 
 	image = malloc(header->image_size);
 	if (image == NULL) {
-		if (sprite->has_palette)
-			free(sprite->palette);
+		free(sprite->palette);
 		free(header);
 		free(sprite);
 		return ROSPRITE_NOMEM;
@@ -509,8 +600,7 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 		mask = malloc(header->mask_size);
 		if (mask == NULL) {
 			free(image);
-			if (sprite->has_palette)
-				free(sprite->palette);
+			free(sprite->palette);
 			free(header);
 			free(sprite);
 			return ROSPRITE_NOMEM;
@@ -522,9 +612,18 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 	assert((header->width_words) * 4 * (sprite->height) == header->image_size);
 	/* TODO: sanity check mask_size */
 	if (sprite->mode.colorbpp > 8) {
-		ERRCHK(rosprite_load_high_color(image, mask, sprite, header));
+		err = rosprite_load_high_color(image, mask, sprite, header);
 	} else {
-		ERRCHK(rosprite_load_low_color(image, mask, sprite, header));
+		err = rosprite_load_low_color(image, mask, sprite, header);
+	}
+
+	if (err != ROSPRITE_OK) {
+		free(mask);
+		free(image);
+		free(sprite->palette);
+		free(header);
+		free(sprite);
+		return err;
 	}
 
 	free(image);
@@ -609,13 +708,18 @@ static rosprite_error rosprite_load_high_color(uint8_t* image_in, uint8_t* mask,
 	bool has_alpha_pixel_data = false;
 	uint32_t b;
 	bool old_has_alpha;
+	rosprite_error err;
 
 	if (sprite->has_mask) {
-		ERRCHK(rosprite_init_mask_state(sprite, header, mask, &mask_state));
+		err = rosprite_init_mask_state(sprite, header, mask, &mask_state);
+		if (err != ROSPRITE_OK) {
+			return err;
+		}
 	}
 
 	sprite->image = malloc(sprite->width * sprite->height * 4); /* all image data is 32bpp going out */
 	if (sprite->image == NULL) {
+		free(mask_state);
 		return ROSPRITE_NOMEM;
 	}
 
@@ -655,7 +759,7 @@ static rosprite_error rosprite_load_high_color(uint8_t* image_in, uint8_t* mask,
 		}
 	}
 	}
-	if (sprite->has_mask) free(mask_state);
+	free(mask_state);
 	return ROSPRITE_OK;
 }
 
@@ -681,14 +785,19 @@ static rosprite_error rosprite_load_low_color(uint8_t* image_in, uint8_t* mask, 
 	uint32_t current_byte_index, currentword;
 	uint32_t x, y, x_pixels, pixel;
 	uint8_t mask_pixel;
+	rosprite_error err;
 	
 	struct rosprite_mask_state* mask_state = NULL;
 	if (sprite->has_mask) {
-		ERRCHK(rosprite_init_mask_state(sprite, header, mask, &mask_state));
+		err = rosprite_init_mask_state(sprite, header, mask, &mask_state);
+		if (err != ROSPRITE_OK) {
+			return err;
+		}
 	}
 
 	sprite->image = malloc(sprite->width * sprite->height * 4); /* all image data is 32bpp going out */
 	if (sprite->image == NULL) {
+		free(mask_state);
 		return ROSPRITE_NOMEM;
 	}
 
@@ -729,7 +838,7 @@ static rosprite_error rosprite_load_low_color(uint8_t* image_in, uint8_t* mask, 
 		}
 	}
 	}
-	if (sprite->has_mask) free(mask_state);
+	free(mask_state);
 
 	return ROSPRITE_OK;
 }
