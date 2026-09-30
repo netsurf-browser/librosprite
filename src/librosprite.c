@@ -686,7 +686,32 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 		return ROSPRITE_BADDATA;
 	}
 
-	/* TODO: sanity check mask_size */
+	/* sanity check mask_size */
+	if (sprite->has_mask) {
+		if (sprite->mode.mask_width == sprite->mode.colorbpp) {
+			/* Easy case: mask is the same size as the image */
+			if (header->mask_size != header->image_size) {
+				free(mask);
+				free(image);
+				free(sprite->palette);
+				free(header);
+				free(sprite);
+				return ROSPRITE_BADDATA;
+			}
+		} else {
+			/* New format: either 1bpp mask or 8bpp alpha */
+			uint32_t width_bits = (sprite->width * sprite->mode.maskbpp + 31) & ~31;
+			if (width_bits / 8 * sprite->height != header->mask_size) {
+				free(mask);
+				free(image);
+				free(sprite->palette);
+				free(header);
+				free(sprite);
+				return ROSPRITE_BADDATA;
+			}
+		}
+	}
+
 	if (sprite->mode.colorbpp > 8) {
 		err = rosprite_load_high_color(image, mask, sprite, header);
 	} else {
