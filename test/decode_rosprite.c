@@ -69,8 +69,8 @@ int main(int argc, char *argv[])
         int res = 0;
         FILE *inf;
         FILE *outf = stdout;
-        struct rosprite_file_context *ctx;
-        struct rosprite_area *sprite_area;
+        struct rosprite_file_context *ctx = NULL;
+        struct rosprite_area *sprite_area = NULL;
         unsigned int sprite_number = 0;/* number of sprite in sprite area to convert */
 
         if (argc < 2) {
@@ -120,10 +120,12 @@ int main(int argc, char *argv[])
         /* write out sprite */
         write_ppm(outf, argv[1], sprite_area->sprites[sprite_number]);
 
-        rosprite_destroy_file_context(ctx);
-        rosprite_destroy_sprite_area(sprite_area);
-
 cleanup:
+
+	if (sprite_area != NULL)
+	        rosprite_destroy_sprite_area(sprite_area);
+	if (ctx != NULL)
+	        rosprite_destroy_file_context(ctx);
 
         fclose(inf);
 
