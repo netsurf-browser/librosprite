@@ -343,9 +343,12 @@ rosprite_error rosprite_load_palette(reader reader, void* ctx, struct rosprite_p
 	c = 0;
 
 	bytesRead = reader(b, 6, ctx);
-	assert(bytesRead % 6 == 0);
-	while (bytesRead == 6) {
-		assert(b[0] == 19); /* VDU 19 */
+	while (bytesRead == 6 && c < 256) {
+		if (b[0] != 19) { /* VDU 19 */
+			free(palette->palette);
+			free(palette);
+			return ROSPRITE_BADDATA;
+		}
 
 		/* only process logical colours */
 		if (b[2] == 16) {
@@ -355,11 +358,15 @@ rosprite_error rosprite_load_palette(reader reader, void* ctx, struct rosprite_p
 			palette->palette[c] = entry;
 	
 			c++;
-			assert(c <= 256);
 		}
 
 		bytesRead = reader(b, 6, ctx);
-		assert(bytesRead % 6 == 0);
+	}
+	if (bytesRead != 0) {
+		/* Excess (or incomplete) palette entries: give up */
+		free(palette->palette);
+		free(palette);
+		return ROSPRITE_BADDATA;
 	}
 
 	palette->size = c;
@@ -508,7 +515,11 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 		free(sprite);
 		return err;
 	}
-	assert(imageOffset >= 44); /* should never be smaller than the size of the header) */
+	if (imageOffset < 44) { /* should never be smaller than the size of the header) */
+		free(header);
+		free(sprite);
+		return ROSPRITE_BADDATA;
+	}
 
 	err = rosprite_read_word(reader, ctx, &maskOffset);
 	if (err != ROSPRITE_OK) {
@@ -533,7 +544,11 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 
 	/* TODO left-hand wastage */
 	
-	assert((header->last_used_bit + 1) % sprite->mode.colorbpp == 0);
+	if ((header->last_used_bit + 1) % sprite->mode.colorbpp != 0) {
+		free(header);
+		free(sprite);
+		return ROSPRITE_BADDATA;
+	}
 	/*assert(header->width_words % sprite->mode->colorbpp == 0);*/
 	sprite->width = (header->width_words * 32 - header->first_used_bit - (31 - header->last_used_bit)) / sprite->mode.colorbpp;
 
@@ -554,7 +569,11 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 	sprite->palette = NULL;
 	if (sprite->has_palette) {
 		uint32_t j, word1, word2, entry;
-		assert(sprite->palettesize % 8 == 0);
+		if (sprite->palettesize % 8 != 0) {
+			free(header);
+			free(sprite);
+			return ROSPRITE_BADDATA;
+		}
 		sprite->palette = malloc(sizeof(uint32_t) * sprite->palettesize);
 		if (sprite->palette == NULL) {
 			free(header);
@@ -585,7 +604,13 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 				return err;
 			}
 
-			assert(word1 == word2); /* if they aren't equal, flashing colours are desired, which we don't support */
+			if (word1 != word2) { /* if they aren't equal, flashing colours are desired, which we don't support */
+				free(sprite->palette);
+				free(header);
+				free(sprite);
+				/* Data is fine, but we lack support */
+				return ROSPRITE_BADDATA;
+			}
 			
 			/* swap rr and bb parts -- PRM1-731 */
 			entry = ((word1 & 0xff000000) >> 16) | (word1 & 0x00ff0000) | ((word1 & 0x0000ff00) << 16) | 0xff;
@@ -630,7 +655,15 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 	}
 
 	/* sanity check image_size */
-	assert((header->width_words) * 4 * (sprite->height) == header->image_size);
+	if ((header->width_words) * 4 * (sprite->height) != header->image_size) {
+		free(mask);
+		free(image);
+		free(sprite->palette);
+		free(header);
+		free(sprite);
+		return ROSPRITE_BADDATA;
+	}
+
 	/* TODO: sanity check mask_size */
 	if (sprite->mode.colorbpp > 8) {
 		err = rosprite_load_high_color(image, mask, sprite, header);
@@ -701,7 +734,9 @@ static rosprite_error rosprite_get_mode(uint32_t sprite_mode_word, struct rospri
 			return ROSPRITE_BADMODE;
 		}
 	} else {
-		assert(sprite_mode_word < 256); /* don't think you can have modes over 255? */
+		if (sprite_mode_word >= 256) { /* don't think you can have modes over 255? */
+			return ROSPRITE_BADMODE;
+		}
 
 		mode = oldmodes[sprite_mode_word];
 	}
@@ -745,7 +780,12 @@ static rosprite_error rosprite_load_high_color(uint8_t* image_in, uint8_t* mask,
 	}
 
 	/* Spec says that there must be no left-hand wastage */
-	assert(header->first_used_bit == 0);
+	if (header->first_used_bit != 0) {
+		free(sprite->image);
+		sprite->image = NULL;
+		free(mask_state);
+		return ROSPRITE_BADDATA;
+	}
 
 	{
 	const uint32_t bpp = sprite->mode.colorbpp;

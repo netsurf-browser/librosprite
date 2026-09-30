@@ -40,7 +40,13 @@
 #include <stdio.h>
 #include <stdbool.h>
 
-typedef enum { ROSPRITE_OK, ROSPRITE_NOMEM, ROSPRITE_EOF, ROSPRITE_BADMODE } rosprite_error;
+typedef enum {
+	ROSPRITE_OK,
+	ROSPRITE_NOMEM,
+	ROSPRITE_EOF,
+	ROSPRITE_BADMODE,
+	ROSPRITE_BADDATA,
+} rosprite_error;
 
 typedef enum { ROSPRITE_RGB, ROSPRITE_CMYK } rosprite_color_model;
 
