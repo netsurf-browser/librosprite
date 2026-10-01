@@ -1211,9 +1211,9 @@ static inline uint32_t rosprite_cmyk_to_rgb(uint32_t cmyk)
         uint8_t Y = y + k;
  
         /* And to RGB */
-        uint8_t r = 255 - C;
-        uint8_t g = 255 - M;
-        uint8_t b = 255 - Y;
+        uint32_t r = 255 - C;
+        uint32_t g = 255 - M;
+        uint32_t b = 255 - Y;
  
         return r << 24 | g << 16 | b << 8;
 }
