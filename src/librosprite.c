@@ -643,6 +643,40 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 		return ROSPRITE_BADDATA;
 	}
 
+	/* sanity check image_size: it must be an exact multiple of the scanline width
+	 * and must also have sufficient data for the declared image height */
+	if (header->image_size % (header->width_words * 4) != 0 ||
+			header->image_size / (header->width_words * 4) != sprite->height) {
+		free(header);
+		free(sprite);
+		return ROSPRITE_BADDATA;
+	}
+
+	/* sanity check mask_size */
+	if (sprite->has_mask) {
+		if (sprite->mode.mask_width == sprite->mode.colorbpp) {
+			/* Easy case: mask is the same size as the image */
+			if (header->mask_size != header->image_size) {
+				free(header);
+				free(sprite);
+				return ROSPRITE_BADDATA;
+			}
+		} else {
+			/* New format: either 1bpp mask or 8bpp alpha */
+			uint32_t pixels_per_word = 32 / sprite->mode.maskbpp;
+			uint32_t mask_width_words = sprite->width / pixels_per_word;
+			if (mask_width_words * pixels_per_word < sprite->width)
+				mask_width_words += 1;
+
+			if (header->mask_size % (mask_width_words * 4) != 0 ||
+					header->mask_size / (mask_width_words * 4) != sprite->height) {
+				free(header);
+				free(sprite);
+				return ROSPRITE_BADDATA;
+			}
+		}
+	}
+
 	sprite->palette = NULL;
 	if (sprite->has_palette) {
 		uint32_t j, word1, word2, entry;
@@ -750,42 +784,6 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 			free(header);
 			free(sprite);
 			return ROSPRITE_EOF;
-		}
-	}
-
-	/* sanity check image_size */
-	if ((header->width_words) * 4 * (sprite->height) != header->image_size) {
-		free(mask);
-		free(image);
-		free(sprite->palette);
-		free(header);
-		free(sprite);
-		return ROSPRITE_BADDATA;
-	}
-
-	/* sanity check mask_size */
-	if (sprite->has_mask) {
-		if (sprite->mode.mask_width == sprite->mode.colorbpp) {
-			/* Easy case: mask is the same size as the image */
-			if (header->mask_size != header->image_size) {
-				free(mask);
-				free(image);
-				free(sprite->palette);
-				free(header);
-				free(sprite);
-				return ROSPRITE_BADDATA;
-			}
-		} else {
-			/* New format: either 1bpp mask or 8bpp alpha */
-			uint32_t width_bits = (sprite->width * sprite->mode.maskbpp + 31) & ~31;
-			if (width_bits / 8 * sprite->height != header->mask_size) {
-				free(mask);
-				free(image);
-				free(sprite->palette);
-				free(header);
-				free(sprite);
-				return ROSPRITE_BADDATA;
-			}
 		}
 	}
 
