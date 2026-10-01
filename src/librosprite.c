@@ -460,6 +460,7 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 	uint32_t imageOffset;
 	uint32_t maskOffset, spriteModeWord;
 	uint32_t paletteEntries;
+	uint32_t widthInBits;
 	uint8_t* image;
 	uint8_t* mask = NULL;
 	rosprite_error err;
@@ -582,15 +583,13 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 		return ROSPRITE_BADDATA;
 	}
 
-	/* TODO left-hand wastage */
-	
-	if ((header->last_used_bit + 1) % sprite->mode.colorbpp != 0) {
+	widthInBits = (header->width_words * 32 - header->first_used_bit - (31 - header->last_used_bit));
+	if (widthInBits % sprite->mode.colorbpp != 0) {
 		free(header);
 		free(sprite);
 		return ROSPRITE_BADDATA;
 	}
-	/*assert(header->width_words % sprite->mode->colorbpp == 0);*/
-	sprite->width = (header->width_words * 32 - header->first_used_bit - (31 - header->last_used_bit)) / sprite->mode.colorbpp;
+	sprite->width = widthInBits / sprite->mode.colorbpp;
 
 	if (imageOffset <= maskOffset) {
 		sprite->palettesize     = imageOffset - 44;
