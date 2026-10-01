@@ -861,7 +861,8 @@ static rosprite_error rosprite_get_mode(uint32_t sprite_mode_word, struct rospri
 			return ROSPRITE_BADMODE;
 		}
 	} else {
-		if (sprite_mode_word >= 256) { /* don't think you can have modes over 255? */
+		if (sprite_mode_word >= 256 || /* don't think you can have modes over 255? */
+				sprite_mode_word >= sizeof(oldmodes) / sizeof(oldmodes[0])) {
 			return ROSPRITE_BADMODE;
 		}
 
