@@ -585,6 +585,15 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 		return err;
 	}
 
+	/* Reject "new" (RISC OS >= 3.5) format sprites
+	 * with non-zero left-hand wastage */
+	if ((spriteModeWord >> 27) != 0 &&
+			header->first_used_bit != 0) {
+		free(header);
+		free(sprite);
+		return ROSPRITE_BADDATA;
+	}
+
 	/* offsets should never be outside the data area and must
 	 * be word aligned (as every substructure is aligned and
 	 * padded to a word boundary) */
@@ -917,14 +926,6 @@ static rosprite_error rosprite_load_high_color(uint8_t* image_in, uint8_t* mask,
 	if (sprite->image == NULL) {
 		free(mask_state);
 		return ROSPRITE_NOMEM;
-	}
-
-	/* Spec says that there must be no left-hand wastage */
-	if (header->first_used_bit != 0) {
-		free(sprite->image);
-		sprite->image = NULL;
-		free(mask_state);
-		return ROSPRITE_BADDATA;
 	}
 
 	{
