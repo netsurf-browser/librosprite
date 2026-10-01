@@ -254,10 +254,20 @@ rosprite_error rosprite_load(reader reader, void* ctx, struct rosprite_area** re
 		return err;
 	}
 
-	err = rosprite_read_word(reader, ctx, &firstFreeWordOffset); /* TODO: use this for some sanity checking? */
+	err = rosprite_read_word(reader, ctx, &firstFreeWordOffset);
 	if (err != ROSPRITE_OK) {
 		free(sprite_area);
 		return err;
+	}
+
+	/* First sprite must start within the area and the offsets
+	 * must be word aligned. */
+	if (firstSpriteOffset < 16 ||
+			firstSpriteOffset >= firstFreeWordOffset ||
+			(firstSpriteOffset & 3) != 0 ||
+			(firstFreeWordOffset & 3) != 0) {
+		free(sprite_area);
+		return ROSPRITE_BADDATA;
 	}
 
 	sprite_area->extension_size = 16 - firstSpriteOffset;
