@@ -547,8 +547,16 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 		return err;
 	}
 
-	/* offsets should never be outside the data area */
-	if (imageOffset < 44 || imageOffset > nextSpriteOffset || maskOffset < 44 || maskOffset > nextSpriteOffset ) {
+	/* offsets should never be outside the data area and must
+	 * be word aligned (as every substructure is aligned and
+	 * padded to a word boundary) */
+	if (imageOffset < 44 ||
+			imageOffset >= nextSpriteOffset ||
+			(imageOffset & 3) != 0 ||
+			maskOffset < 44 ||
+			maskOffset >= nextSpriteOffset ||
+			(maskOffset & 3) != 0 ||
+			(nextSpriteOffset & 3) != 0) {
 		free(header);
 		free(sprite);
 		return ROSPRITE_BADDATA;
