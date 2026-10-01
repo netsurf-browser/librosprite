@@ -18,6 +18,9 @@
 
 #include "librosprite.h"
 
+/* Implementation limits */
+#define SA_MAX_EXTENSION_SIZE 4096  /* Permit up to 4k of extension data */
+
 /**
  * Reads four bytes, 00, 11, 22 and 33, of a byte array b to give 0x33221100.
  */
@@ -270,7 +273,11 @@ rosprite_error rosprite_load(reader reader, void* ctx, struct rosprite_area** re
 		return ROSPRITE_BADDATA;
 	}
 
-	sprite_area->extension_size = 16 - firstSpriteOffset;
+	sprite_area->extension_size = firstSpriteOffset - 16;
+	if (sprite_area->extension_size > SA_MAX_EXTENSION_SIZE) {
+		free(sprite_area);
+		return ROSPRITE_BADDATA;
+	}
 
 	sprite_area->extension_words = NULL;
 	if (sprite_area->extension_size > 0) {
