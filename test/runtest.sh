@@ -13,6 +13,8 @@ echo "RO Sprite tests" > ${TEST_LOG}
 # netsurf test sprites
 SPRTESTS="test/sprite/*.spr"
 
+# AFL test vectors
+SPRTESTS="${SPRTESTS} test/afl/*.spr"
 
 rospritedecode()
 {
@@ -20,12 +22,15 @@ rospritedecode()
     CMPF=$(dirname  ${1})/${OUTF}.ppm
     echo "Icon:${1}" >> ${TEST_LOG}
     ${TEST_PATH}/test_decode_rosprite ${1} ${TEST_OUT}/${OUTF}.ppm 2>> ${TEST_LOG}
+    ECODE=$?
+    echo "Exit code:${ECODE}" >> ${TEST_LOG}
     if [ -f "${CMPF}" ]; then
 	cmp ${CMPF} ${TEST_OUT}/${OUTF}.ppm >> ${TEST_LOG} 2>> ${TEST_LOG}
 	if [ "$?" -ne 0 ]; then
 	    return 128
 	fi
     fi
+    return ${ECODE}
 }
 
 # sprite tests
