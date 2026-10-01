@@ -533,8 +533,13 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 
 	/* First and last used bits must be < 32 (as they represent the bit
 	 * index of the start/end of row data within the first/last words
-	 * respectively) */
-	if (header->first_used_bit >= 32 || header->last_used_bit >= 32) {
+	 * respectively). Additionally, reject inputs which are only wastage
+	 * (or for which the declared wastage exceeds the scanline length) */
+	if (header->first_used_bit >= 32 ||
+			header->last_used_bit >= 32 ||
+			header->first_used_bit +
+				(31 - header->last_used_bit) >=
+				header->width_words * 32) {
 		free(header);
 		free(sprite);
 		return ROSPRITE_BADDATA;
