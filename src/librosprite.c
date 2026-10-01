@@ -495,6 +495,12 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 		free(sprite);
 		return err;
 	}
+	/* Maximal representable width is 2^27 words (== 2^32 pixels @1bpp) */
+	if (header->width_words > UINT32_MAX / 32 - 1) {
+		free(header);
+		free(sprite);
+		return ROSPRITE_BADDATA;
+	}
 	header->width_words += 1;
 
 	err = rosprite_read_word(reader, ctx, &(sprite->height));
@@ -502,6 +508,11 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 		free(header);
 		free(sprite);
 		return err;
+	}
+	if (sprite->height == UINT32_MAX) {
+		free(header);
+		free(sprite);
+		return ROSPRITE_BADDATA;
 	}
 	sprite->height += 1;
 
@@ -517,6 +528,15 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 		free(header);
 		free(sprite);
 		return err;
+	}
+
+	/* First and last used bits must be < 32 (as they represent the bit
+	 * index of the start/end of row data within the first/last words
+	 * respectively) */
+	if (header->first_used_bit >= 32 || header->last_used_bit >= 32) {
+		free(header);
+		free(sprite);
+		return ROSPRITE_BADDATA;
 	}
 
 	err = rosprite_read_word(reader, ctx, &imageOffset);
