@@ -1090,7 +1090,7 @@ static rosprite_error rosprite_init_mask_state(struct rosprite* sprite, struct r
 	mask_state->x = header->first_used_bit;
 	mask_state->y = 0;
 	mask_state->first_used_bit = header->first_used_bit;
-	mask_state->row_max_bit = sprite->width * sprite->mode.mask_width;
+	mask_state->row_max_bit = mask_state->first_used_bit + sprite->width * sprite->mode.mask_width;
 	mask_state->height = sprite->height;
 	mask_state->bpp = sprite->mode.mask_width;
 	mask_state->current_word = BTUINT(mask);
