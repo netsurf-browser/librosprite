@@ -19,8 +19,10 @@
 #include "librosprite.h"
 
 /* Implementation limits */
-#define SA_MAX_SPRITE_COUNT 65535  /* Permit up to 2^16 sprites */
-#define SA_MAX_EXTENSION_SIZE 4096  /* Permit up to 4k of extension data */
+#define SA_MAX_SPRITE_COUNT 65535	/* Permit up to 2^16 sprites */
+#define SA_MAX_EXTENSION_SIZE 4096	/* Permit up to 4k of extension data */
+#define S_MAX_DIMENSION 4096		/* Permit up to 4k in each dimension */
+#define S_MAX_PIXELS (3840*2160)	/* Permit resolutions up to 4k UHD */
 
 /**
  * Reads four bytes, 00, 11, 22 and 33, of a byte array b to give 0x33221100.
@@ -616,6 +618,14 @@ rosprite_error rosprite_load_sprite(reader reader, void* ctx, struct rosprite** 
 		return ROSPRITE_BADDATA;
 	}
 	sprite->width = widthInBits / sprite->mode.colorbpp;
+
+	if (sprite->height > S_MAX_DIMENSION ||
+			sprite->width > S_MAX_DIMENSION ||
+			sprite->height * sprite->width > S_MAX_PIXELS) {
+		free(header);
+		free(sprite);
+		return ROSPRITE_BADDATA;
+	}
 
 	if (imageOffset <= maskOffset) {
 		sprite->palettesize     = imageOffset - 44;
