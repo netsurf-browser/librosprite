@@ -19,6 +19,7 @@
 #include "librosprite.h"
 
 /* Implementation limits */
+#define SA_MAX_SPRITE_COUNT 65535  /* Permit up to 2^16 sprites */
 #define SA_MAX_EXTENSION_SIZE 4096  /* Permit up to 4k of extension data */
 
 /**
@@ -249,6 +250,10 @@ rosprite_error rosprite_load(reader reader, void* ctx, struct rosprite_area** re
 	if (err != ROSPRITE_OK) {
 		free(sprite_area);
 		return err;
+	}
+	if (sprite_area->sprite_count > SA_MAX_SPRITE_COUNT) {
+		free(sprite_area);
+		return ROSPRITE_BADDATA;
 	}
 
 	err = rosprite_read_word(reader, ctx, &firstSpriteOffset);
